@@ -181,34 +181,32 @@ class ContentFeatureEngineer:
 
 
     def normalize_numerical(self) -> None:
-        """Extracts and z‐score normalizes key numerical features."""
+        """Extracts and min-max normalizes key numerical features."""
         movies_df = self.movies_df
 
-        # --- Extract release_year from release_date ---
+        # Extract release year
         if 'release_date' in movies_df.columns:
             movies_df['release_date'] = pd.to_datetime(movies_df['release_date'], errors='coerce')
             movies_df['release_year'] = movies_df['release_date'].dt.year
 
-        # --- List of numerical features to normalize ---
         numerical_cols = ['budget', 'runtime', 'vote_count', 'vote_average', 'popularity', 'release_year']
 
-        # --- Replace missing or invalid values ---
         for col in numerical_cols:
             if col in movies_df.columns:
-                # Fill missing values with column median
+                # Clean invalid values
                 movies_df[col] = pd.to_numeric(movies_df[col], errors='coerce')
-                median_value = movies_df[col].median()
-                movies_df[col] = movies_df[col].fillna(median_value)
+                median_val = movies_df[col].median()
+                movies_df[col] = movies_df[col].fillna(median_val)
 
-        # --- Normalize each feature using z-score scaling ---
-        for col in numerical_cols:
-            if col in movies_df.columns:
-                mean = movies_df[col].mean()
-                std = movies_df[col].std()
+                # Min-max normalize
+                col_min = movies_df[col].min()
+                col_max = movies_df[col].max()
+                range_val = col_max - col_min if col_max != col_min else 1.0
+
                 norm_col = f'{col}_norm'
-                movies_df[norm_col] = (movies_df[col] - mean) / std
-                print(f"✅ Normalized '{col}' → '{norm_col}'")
-        
+                movies_df[norm_col] = (movies_df[col] - col_min) / range_val
+                print(f"✅ Min-Max normalized '{col}' → '{norm_col}'")
+
         self.movies_df = movies_df
 
 
