@@ -22,6 +22,8 @@ class ContentFeatureEngineer:
         overview_tfidf_kwargs: dict = None,
         top_n_languages: int = 10,
         top_n_countries: int = 10,
+        norm: str = "minmax",
+        use_popularity_features = True
     ):
         """
         Parameters
@@ -42,6 +44,8 @@ class ContentFeatureEngineer:
         self.input_csv_path = input_csv_path
         self.artifacts_dir = artifacts_dir
         os.makedirs(self.artifacts_dir, exist_ok=True)
+        self.norm = norm        
+        self.use_popularity_features = use_popularity_features
 
         # default TFIDF settings if none provided
         self.tag_tfidf_kwargs = tag_tfidf_kwargs or {
@@ -80,6 +84,10 @@ class ContentFeatureEngineer:
         df = pd.read_csv(self.input_csv_path, on_bad_lines="skip")
         df.fillna("", inplace=True)
         self.movies_df = df
+
+        # Shuffle the DataFrame to ensure randomness
+        self.movies_df = self.movies_df.sample(frac=1, random_state=42).reset_index(drop=True)
+
         print(f"Loaded {len(df):,} movies from {self.input_csv_path}")
 
 
@@ -180,8 +188,17 @@ class ContentFeatureEngineer:
         print(f"Overview features: {self.X_overview.shape[1]}")
 
 
-    def normalize_numerical(self) -> None:
-        """Extracts and min-max normalizes key numerical features."""
+    def normalize_numerical(self, method: str = "minmax") -> None:
+        """
+        Normalizes numerical features using either min-max or z-score scaling.
+
+        Parameters
+        ----------
+        method : str
+            One of "minmax" or "zscore". Determines the normalization strategy.
+        """
+        assert method in ("minmax", "zscore"), "Normalization method must be 'minmax' or 'zscore'"
+
         movies_df = self.movies_df
 
         # Extract release year
@@ -189,25 +206,37 @@ class ContentFeatureEngineer:
             movies_df['release_date'] = pd.to_datetime(movies_df['release_date'], errors='coerce')
             movies_df['release_year'] = movies_df['release_date'].dt.year
 
-        numerical_cols = ['budget', 'runtime', 'vote_count', 'vote_average', 'popularity', 'release_year']
+        numerical_cols = ['budget', 'runtime', 'release_year']
+        if self.use_popularity_features:
+            numerical_cols += ['vote_count', 'vote_average', 'popularity']
+
+        print(f"Numerical features included: {numerical_cols}")
 
         for col in numerical_cols:
             if col in movies_df.columns:
-                # Clean invalid values
+                # Clean and impute
                 movies_df[col] = pd.to_numeric(movies_df[col], errors='coerce')
                 median_val = movies_df[col].median()
                 movies_df[col] = movies_df[col].fillna(median_val)
 
-                # Min-max normalize
-                col_min = movies_df[col].min()
-                col_max = movies_df[col].max()
-                range_val = col_max - col_min if col_max != col_min else 1.0
-
                 norm_col = f'{col}_norm'
-                movies_df[norm_col] = (movies_df[col] - col_min) / range_val
-                print(f"✅ Min-Max normalized '{col}' → '{norm_col}'")
+
+                if method == "minmax":
+                    col_min = movies_df[col].min()
+                    col_max = movies_df[col].max()
+                    range_val = col_max - col_min if col_max != col_min else 1.0
+                    movies_df[norm_col] = (movies_df[col] - col_min) / range_val
+                    print(f"✅ Min-Max normalized '{col}' → '{norm_col}'")
+
+                elif method == "zscore":
+                    mean = movies_df[col].mean()
+                    std = movies_df[col].std()
+                    std = std if std != 0 else 1.0
+                    movies_df[norm_col] = (movies_df[col] - mean) / std
+                    print(f"✅ Z-Score normalized '{col}' → '{norm_col}'")
 
         self.movies_df = movies_df
+
 
 
     def build_structured_matrix(self) -> None:
@@ -215,7 +244,7 @@ class ContentFeatureEngineer:
         df = self.movies_df
         cols = [
             c for c in df.columns
-            if c.startswith(("genre_", "lang_group_", "country_group_")) or c.endswith("_norm")
+            if c.startswith(("genre_", "original_lang", "origin_country_group")) or c.endswith("_norm")
         ]
         mat = df[cols].astype(np.float32).values
         self.X_structured = csr_matrix(mat)
@@ -236,11 +265,13 @@ class ContentFeatureEngineer:
         self.feature_names = (
             [*[
                 c for c in self.movies_df.columns
-                if c.startswith(("genre_", "lang_group_", "country_group_")) or c.endswith("_norm")
+                if c.startswith(("genre_", "original_lang", "origin_country_group")) or c.endswith("_norm")
             ]] +
             [f"tag:{t}" for t in self.tag_vectorizer.get_feature_names_out()] +
             [f"overview:{w}" for w in self.overview_vectorizer.get_feature_names_out()]
         )
+        # print out feature names
+        print(f"Feature names: {self.feature_names[:30]}... + {len(self.feature_names) - 10} more")
         print(f"Combined features: {self.X_items.shape[1]}")
 
 
@@ -264,6 +295,25 @@ class ContentFeatureEngineer:
             for name in self.feature_names:
                 f.write(name + "\n")
 
+        # Create movieId → row_index mapping as a Series
+        movie_id_mapping = pd.Series(
+            data=np.arange(len(self.movies_df)),
+            index=self.movies_df["movieId"],
+            name="row_index"
+        )
+
+        # Save directly to CSV
+        movie_id_mapping.to_csv(os.path.join(self.artifacts_dir, "movie_id_mapping.csv"), header=True)
+        print(f"Movie ID mapping saved to {os.path.join(self.artifacts_dir, 'movie_id_mapping.csv')}")
+
+        # Also save reverse mapping: row_index → movieId
+        idx_to_movie_df = pd.DataFrame({
+            'row_index': np.arange(len(self.movies_df)),
+            'movieId': self.movies_df["movieId"].values
+        })
+        idx_to_movie_df.to_csv(os.path.join(self.artifacts_dir, "idx_to_movie_id.csv"), index=False)
+        print("Reverse movie index mapping saved.")
+
         print(f"All artifacts written to {self.artifacts_dir}")
 
 
@@ -273,7 +323,7 @@ class ContentFeatureEngineer:
         self.clean_metadata()
         self.encode_genres()
         self.encode_language_country()
-        self.normalize_numerical()
+        self.normalize_numerical(self.norm)
         self.vectorize_tags()
         self.vectorize_overview()
         self.build_structured_matrix()
