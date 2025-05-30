@@ -2,8 +2,9 @@ import numpy as np
 import pandas as pd
 from collections import Counter
 import random
-from sklearn.metrics.pairwise import cosine_similarity
 import matplotlib.pyplot as plt
+from sklearn.metrics.pairwise import cosine_similarity, cosine_distances
+from math import log
 
 def explain_user_recommendations(user_id, X_user_profiles, X_items, feature_blocks, top_n=5):
     user_vector = X_user_profiles[user_id]
@@ -183,7 +184,6 @@ def get_top_contributing_features(item_vector, feature_names, top_k=10, threshol
 
     return pd.DataFrame(top_features, columns=["Feature", "Value"])
 
-
 # Define the evaluation function
 def analyze_recommendation_overlap(X_user_profiles, X_items, R, sample_size=100, top_n=10, random_seed=42):
     np.random.seed(random_seed)
@@ -230,3 +230,96 @@ def analyze_recommendation_overlap(X_user_profiles, X_items, R, sample_size=100,
     }
 
     return item_freq_df, stats
+
+def analyze_recommendation_quality(
+    X_user_profiles,
+    X_items,
+    R,
+    item_metadata=None,  # must include 'vote_count' or 'popularity' with row index aligned to X_items
+    sample_size=100,
+    top_n=10,
+    random_seed=42
+):
+    np.random.seed(random_seed)
+    user_count = X_user_profiles.shape[0]
+    sampled_users = np.random.choice(user_count, size=min(sample_size, user_count), replace=False)
+
+    recs = []
+    diversity_scores = []
+    novelty_scores = []
+
+    for user_idx in sampled_users:
+        user_vec = X_user_profiles[user_idx]
+        scores = cosine_similarity(user_vec, X_items).flatten()
+
+        if R is not None:
+            seen_items = R[user_idx].nonzero()[1]
+            scores[seen_items] = -np.inf
+
+        top_items = np.argpartition(-scores, top_n)[:top_n]
+        top_items_sorted = top_items[np.argsort(-scores[top_items])]
+        recs.append(top_items_sorted.tolist())
+
+        # Diversity: pairwise cosine distance among recommended items
+        X_top_items = X_items[top_items_sorted]
+        pairwise_dist = cosine_distances(X_top_items)
+        avg_diversity = np.mean(pairwise_dist[np.triu_indices_from(pairwise_dist, k=1)])
+        diversity_scores.append(avg_diversity)
+
+        # Novelty: average 1 / log(1 + vote_count), replacing vote_count = 0 with 1
+        if item_metadata is not None and 'vote_count' in item_metadata.columns:
+            novelty = []
+            for item_idx in top_items_sorted:
+                if item_idx in item_metadata.index:
+                    raw_count = item_metadata.loc[item_idx, 'vote_count']
+                    safe_count = max(raw_count, 1)  # replace 0 or negative with 1
+                    novelty.append(1 / log(1 + safe_count))
+            novelty_scores.append(np.mean(novelty) if novelty else 0.0)
+
+
+    # Flatten and count item frequencies
+    all_recommended_items = [item for sublist in recs for item in sublist]
+    item_counts = Counter(all_recommended_items)
+
+    item_freq_df = pd.DataFrame.from_dict(item_counts, orient='index', columns=['count'])
+    item_freq_df.index.name = 'item_id'
+    item_freq_df.sort_values(by='count', ascending=False, inplace=True)
+
+    total_recommendations = sample_size * top_n
+    num_unique_items = len(item_freq_df)
+    unique_ratio = num_unique_items / total_recommendations
+    items_appearing_in_5_or_more_lists = (item_freq_df['count'] >= 5).sum()
+
+    # Personalization: average dissimilarity between user recommendation lists
+    rec_matrix = np.zeros((sample_size, X_items.shape[0]), dtype=np.uint8)
+    for i, user_recs in enumerate(recs):
+        rec_matrix[i, user_recs] = 1
+    personalization_matrix = cosine_similarity(rec_matrix)
+    upper_triangle = personalization_matrix[np.triu_indices_from(personalization_matrix, k=1)]
+    personalization_score = 1 - np.mean(upper_triangle)
+
+    stats = {
+        'sampled_users': sample_size,
+        'top_n': top_n,
+        'total_recommendations': total_recommendations,
+
+        # Coverage
+        'coverage: unique_items': num_unique_items,
+        'coverage: percent_unique': unique_ratio * 100,
+        'coverage: items_in_5+_lists': items_appearing_in_5_or_more_lists,
+
+        # Diversity
+        'diversity: avg_pairwise_distance': np.mean(diversity_scores),
+
+        # Novelty
+        'novelty: avg_inverse_log_vote_count': np.mean(novelty_scores) if novelty_scores else None,
+
+        # Personalization
+        'personalization: avg_dissimilarity_between_users': personalization_score,
+
+        # For inspection
+        'top_10_most_common': item_freq_df.head(10)
+    }
+
+    return item_freq_df, stats
+
