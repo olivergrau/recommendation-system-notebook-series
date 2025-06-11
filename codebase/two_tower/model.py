@@ -34,6 +34,13 @@ class SafeTwoTowerModel(nn.Module):
         self.dropout = nn.Dropout(dropout)
         self.max_norm = max_embedding_norm
 
+        # Print model summary
+        print(f"SafeTwoTowerModel initialized with {num_users} users, "
+              f"{num_genres} genres, {num_tags} tags, "
+              f"{num_languages} languages, {num_countries} countries, "
+              f"embedding_dim={embedding_dim}, max_embedding_norm={max_embedding_norm}, "
+              f"dropout={dropout}")
+
     def encode_user(self, user_idx: torch.LongTensor) -> torch.Tensor:
         # user_idx: [B]
         # -> [B, embedding_dim], l2-normalized
