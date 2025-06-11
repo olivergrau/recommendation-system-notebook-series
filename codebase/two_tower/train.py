@@ -38,6 +38,8 @@ class TrainingConfig:
     val_num_negatives: int = 99
     val_num_last_interactions: int = 1
     num_val_samples: int = 5000
+    val_sample_strategy: str = "mixed"  # "uniform", "popular", or "mixed"
+    val_popularity_ratio: float = 0.5  # 50% popular items
 
     # Model hyperparameters
     embedding_dim: int = 64
@@ -199,6 +201,7 @@ class TwoTowerTrainer:
 
         # === Load Overview Embeddings ===
         self.overview_embeddings = torch.load(self.cfg.overview_emb_path, map_location="cpu", weights_only=True)
+        self.overview_embeddings.share_memory_()
         print(f"✅ Loaded overview embeddings with shape {self.overview_embeddings.shape}.")
 
         self.item_meta = joblib.load("artifacts/two_tower/item_metadata.pkl")
@@ -231,7 +234,6 @@ class TwoTowerTrainer:
         self.dataset = TwoTowerTripletDataset(
             R_train, 
             item_meta=self.item_meta, 
-            overview_embeddings=self.overview_embeddings, 
             sampling_strategy="mixed",
             popularity_ratio=0.5,  # 50% popular items
             num_negatives=5,  # 5 negatives per positive
@@ -358,16 +360,11 @@ class TwoTowerTrainer:
 
         return collate_fn
 
-    
     def _build_val_samples(self):
         """
-        Loads or builds validation samples.
-
-        If a cached 'val_data.pkl' file exists in artifact_dir, loads it.
-        Otherwise, samples negatives and saves the resulting list of tuples.
-
-        Sets:
-            self.val_data
+        Loads or builds validation samples using the configured negative sampling strategy.
+        Supports uniform, popular, and mixed sampling.
+        Saves and sets self.val_data as a list of (user_idx, pos_item_idx, neg_item_idxs).
         """
         cache_path = os.path.join(self.cfg.artifact_dir, "val_data.pkl")
 
@@ -380,6 +377,19 @@ class TwoTowerTrainer:
         num_items = self.R_train.shape[1]
         val_data = []
         all_items = np.arange(num_items)
+
+        # Precompute popularity
+        item_counts = np.array(self.R_train.sum(axis=0)).flatten()
+        popular_sorted = np.argsort(-item_counts)  # descending popularity
+        top_k = int(num_items * 0.1)  # top 10%
+
+        strategy = self.cfg.val_sample_strategy
+        pop_ratio = self.cfg.val_popularity_ratio
+        num_neg = self.cfg.val_num_negatives
+
+        print(f"🔍 Sampling {self.cfg.num_val_samples} validation samples with strategy '{strategy}' and pop_ratio={pop_ratio:.2f}...")
+        
+        # Build map of user -> set of interacted item indices
         user_interacted = {
             u: set(self.R_train[u].indices)
             for u in np.unique(self.test_df["user_idx"].values)
@@ -388,27 +398,35 @@ class TwoTowerTrainer:
         test_user_indices = self.test_df["user_idx"].values
         test_item_indices = self.test_df["item_idx"].values
 
-        for i in tqdm(range(len(self.test_df)), desc="Building Val Samples (Fast)"):
+        for i in tqdm(range(len(self.test_df)), desc="Building Val Samples"): # depending on LNO split (self.cfg.val_num_last_interactions), this can be large
             user_idx = test_user_indices[i]
             pos_item_idx = test_item_indices[i]
-
             interacted = user_interacted[user_idx]
+
+            # build a candidate pool excluding positive + all interacted
             neg_pool = np.setdiff1d(
                 all_items, np.append(list(interacted), pos_item_idx), assume_unique=True
             )
 
-            if len(neg_pool) < self.cfg.val_num_negatives:
-                neg_item_idxs = np.random.choice(
-                    neg_pool, size=self.cfg.val_num_negatives, replace=True
-                ).tolist()
+            if strategy == "uniform":
+                neg_candidates = neg_pool
+            elif strategy == "popular":
+                neg_candidates = np.intersect1d(neg_pool, popular_sorted[:top_k], assume_unique=True)
+            elif strategy == "mixed":
+                if np.random.rand() < pop_ratio:
+                    neg_candidates = np.intersect1d(neg_pool, popular_sorted[:top_k], assume_unique=True)
+                else:
+                    neg_candidates = neg_pool
             else:
-                neg_item_idxs = np.random.choice(
-                    neg_pool, size=self.cfg.val_num_negatives, replace=False
-                ).tolist()
+                raise ValueError(f"Unsupported strategy: {strategy}")
 
-            val_data.append((user_idx, pos_item_idx, neg_item_idxs))
+            if len(neg_candidates) < num_neg:
+                sampled_negs = np.random.choice(neg_candidates, size=num_neg, replace=True).tolist()
+            else:
+                sampled_negs = np.random.choice(neg_candidates, size=num_neg, replace=False).tolist()
 
-        # Save and attach
+            val_data.append((user_idx, pos_item_idx, sampled_negs))
+
         joblib.dump(val_data, cache_path)
         print(f"✅ Saved val_data to {cache_path}")
 
@@ -616,4 +634,4 @@ class TwoTowerTrainer:
                 model.train()
 
         print("✅ Training complete. Restoring best model…")
-        return model.load_state_dict(torch.load(self.cfg.model_save_path))    
+        return model.load_state_dict(torch.load(self.cfg.model_save_path, weights_only=True))    

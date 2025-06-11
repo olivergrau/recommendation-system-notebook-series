@@ -14,8 +14,7 @@ class TwoTowerTripletDataset(Dataset):
     def __init__(
         self,
         R_train,                      # scipy sparse matrix of interactions
-        item_meta,                    # dict[item_idx] -> {'genre_ids', 'tag_ids', 'lang_id', 'country_ids', 'overview_idx'}
-        overview_embeddings: torch.Tensor,
+        item_meta,                    # dict[item_idx] -> {'genre_ids', 'tag_ids', 'lang_id', 'country_ids', 'overview_idx'}        
         num_negatives: int = 1,
         sampling_strategy: str = "uniform",
         popularity_ratio: float = 0.5,
@@ -32,14 +31,9 @@ class TwoTowerTripletDataset(Dataset):
         self.country_ids    = [item_meta[i]["country_ids"]    for i in range(M)]
         self.lang_ids       = [item_meta[i]["lang_id"]        for i in range(M)]
         self.overview_idx   = np.array([item_meta[i]["overview_idx"] for i in range(M)], dtype=np.int64)
-        
         self.runtime        = [item_meta[i]["runtime"]        for i in range(M)]
         self.release_year_norm   = [item_meta[i]["release_year_norm"]   for i in range(M)]
         self.budget_log     = [item_meta[i]["budget_log"]     for i in range(M)]
-
-        # Share the overview embeddings
-        self.overview_embeddings = overview_embeddings
-        self.overview_embeddings.share_memory_()
         
         # Negative sampling parameters
         self.num_items = M
