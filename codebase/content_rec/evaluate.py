@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 import scipy.sparse as sp
 from scipy.sparse import load_npz, csr_matrix, vstack
-from codebase.evaluation.explain import analyze_recommendation_quality
+from codebase.content_rec.explain import analyze_recommendation_quality
 
 def _make_stats_json_safe(stats: dict) -> dict:
     # 1) Convert the top_10_most_common DataFrame into a serializable dict

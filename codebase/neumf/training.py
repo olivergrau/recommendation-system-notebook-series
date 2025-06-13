@@ -1,6 +1,6 @@
 from dataclasses import dataclass
-from codebase.data.dataset import NeuMFDataset
-from codebase.model.neumf import NeuralMF
+from codebase.neumf.dataset import NeuMFDataset
+from codebase.neumf.neumf import NeuralMF
 from codebase.neumf.evaluation import evaluate_model_batched
 import numpy as np
 import torch
