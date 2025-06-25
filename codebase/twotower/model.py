@@ -17,15 +17,24 @@ class SafeTwoTowerModel(nn.Module):
     ):
         super().__init__()
         # Embedding tables
-        self.user_embedding    = nn.Embedding(num_users + 1, embedding_dim, padding_idx=0)
-        self.genre_embedding   = nn.Embedding(num_genres  + 1, embedding_dim, padding_idx=0)
-        self.tag_embedding     = nn.Embedding(num_tags    + 1, embedding_dim, padding_idx=0)
+        self.user_embedding    = nn.Embedding(num_users, embedding_dim)
+        self.genre_embedding   = nn.Embedding(num_genres + 1, embedding_dim, padding_idx=0)
+        self.tag_embedding     = nn.Embedding(num_tags + 1, embedding_dim, padding_idx=0)
         self.lang_embedding    = nn.Embedding(num_languages + 1, embedding_dim, padding_idx=0)
         self.country_embedding = nn.Embedding(num_countries + 1, embedding_dim, padding_idx=0)
 
         # Project overview vectors
         self.overview_proj = nn.Linear(overview_emb_dim, embedding_dim)
+        self.overview_weight = nn.Parameter(torch.tensor(1.0))
 
+        # Gating parameters for each feature
+        self.genre_gate     = nn.Parameter(torch.tensor(1.0))
+        self.tags_gate      = nn.Parameter(torch.tensor(1.0))
+        self.country_gate   = nn.Parameter(torch.tensor(1.0))
+        self.language_gate  = nn.Parameter(torch.tensor(1.0))
+        self.numerical_gate = nn.Parameter(torch.tensor(1.0))
+
+        # Numerical feature projection
         self.num_dense = nn.Sequential(
             nn.Linear(3, embedding_dim),
             nn.ReLU()
@@ -34,88 +43,99 @@ class SafeTwoTowerModel(nn.Module):
         self.dropout = nn.Dropout(dropout)
         self.max_norm = max_embedding_norm
 
-        # Print model summary
-        print(f"SafeTwoTowerModel initialized with {num_users} users, "
-              f"{num_genres} genres, {num_tags} tags, "
-              f"{num_languages} languages, {num_countries} countries, "
-              f"embedding_dim={embedding_dim}, max_embedding_norm={max_embedding_norm}, "
-              f"dropout={dropout}")
+        print(
+            f"SafeTwoTowerModel initialized with {num_users} users, "
+            f"{num_genres} genres, {num_tags} tags, "
+            f"{num_languages} languages, {num_countries} countries, "
+            f"embedding_dim={embedding_dim}, max_embedding_norm={max_embedding_norm}, "
+            f"dropout={dropout}"
+        )
 
     def encode_user(self, user_idx: torch.LongTensor) -> torch.Tensor:
-        # user_idx: [B]
-        # -> [B, embedding_dim], l2-normalized
+        # -> [B, D], l2-normalized
         emb = self.user_embedding(user_idx)
-        
         return F.normalize(emb, p=2, dim=1)
 
     def _mean_pool(self, ids: torch.LongTensor, emb_layer: nn.Embedding) -> torch.Tensor:
+        # Mean-pool embeddings; returns zero if sequence length is zero
+        B, L = ids.shape
+        if L == 0:
+            return torch.zeros((B, emb_layer.embedding_dim), device=ids.device)
+        flat = ids.reshape(-1)
+        offsets = torch.arange(0, B * L, L, device=ids.device)
+        return F.embedding_bag(
+            flat,
+            emb_layer.weight,
+            offsets=offsets,
+            mode="mean",
+            padding_idx=emb_layer.padding_idx
+        )
+
+    def encode_item(self, item_batch: dict, mask: list = None) -> torch.Tensor:
         """
-        ids: [B, L] (padded with 0)
-        emb_layer.weight: [V, D]
-        returns [B, D] = mean of embeddings per row
+        mask: list of feature types to skip, e.g., ['genre', 'tags']
         """
-        with torch.autocast(device_type=ids.device.type, enabled=False):
-            B, L = ids.shape
-            flat = ids.reshape(-1)  # [B*L]
-            offsets = torch.arange(0, B * L, L, device=ids.device)
-            
-            return F.embedding_bag(
-                flat,
-                emb_layer.weight,
-                offsets=offsets,
-                mode="mean",
-                padding_idx=emb_layer.padding_idx
-            )
+        mask = set(mask or [])
+        vecs, gates = [], []
 
+        # Genre
+        if "genre" not in mask:
+            g = self._mean_pool(item_batch["genre_ids"], self.genre_embedding)
+            vecs.append(g); gates.append(self.genre_gate)
 
-    def encode_item(self, item_batch: dict) -> torch.Tensor:
-        """
-        item_batch includes:
-        - genre_ids [N, G]
-        - tag_ids [N, T]
-        - country_ids [N, C]
-        - lang_id [N]
-        - overview_emb [N, overview_emb_dim]
-        - runtime [N]
-        - release_year [N]
-        - budget_log [N]
-        Returns: [N, embedding_dim]
-        """
-        g = self._mean_pool(item_batch["genre_ids"],   self.genre_embedding)
-        t = self._mean_pool(item_batch["tag_ids"],     self.tag_embedding)
-        c = self._mean_pool(item_batch["country_ids"], self.country_embedding)
-        l = self.lang_embedding(item_batch["lang_id"])
-        o = self.overview_proj(item_batch["overview_emb"])
+        # Tags
+        if "tags" not in mask:
+            t = self._mean_pool(item_batch["tag_ids"], self.tag_embedding)
+            vecs.append(t); gates.append(self.tags_gate)
 
-        # 🆕 Stack and transform numerical features
-        num_feats = torch.stack([
-            item_batch["runtime"],
-            item_batch["release_year_norm"],
-            item_batch["budget_log"]
-        ], dim=1)  # [N, 3]
+        # Country
+        if "country" not in mask:
+            c = self._mean_pool(item_batch["country_ids"], self.country_embedding)
+            vecs.append(c); gates.append(self.country_gate)
 
-        num_proj = self.num_dense(num_feats)  # [N, D]
+        # Language
+        if "language" not in mask:
+            l = self.lang_embedding(item_batch["lang_id"])
+            vecs.append(l); gates.append(self.language_gate)
 
-        # 🧠 Combine all signals
-        fused = (g + t + c + l + o + num_proj) / 6.0
+        # Overview (Improved + Smart with gating)
+        if "overview" not in mask:
+            o_raw = item_batch["overview_emb"]
+            o_norm = F.normalize(o_raw, p=2, dim=1)
+            o_proj = self.overview_proj(o_norm) * self.overview_weight
+            vecs.append(o_proj); gates.append(self.overview_weight)
+
+        # Numerical
+        if "numerical" not in mask:
+            num_feats = torch.stack([
+                item_batch["runtime"],
+                item_batch["release_year_norm"],
+                item_batch["budget_log"]
+            ], dim=1)
+            num_proj = self.num_dense(num_feats)
+            vecs.append(num_proj); gates.append(self.numerical_gate)
+
+        # Handle all-masked case
+        if not vecs:
+            D = self.user_embedding.embedding_dim
+            return torch.zeros((item_batch["lang_id"].shape[0], D), device=item_batch["lang_id"].device)
+
+        # Compute weighted sum: sum(w_i * v_i) / sum(w_i)
+        # Align shapes: gates are scalar parameters
+        gate_tensor = torch.stack([g.expand_as(v) for v, g in zip(vecs, gates)], dim=0)  # [F, B, D]
+        vec_tensor  = torch.stack(vecs, dim=0)                                           # [F, B, D]
+        weighted    = (gate_tensor * vec_tensor).sum(dim=0)                              # [B, D]
+        weight_sum  = sum(gates)
+        fused       = weighted / (weight_sum + 1e-6)
+
+        # Dropout, norm, clamp
         dropped = self.dropout(fused)
-
         norms = dropped.norm(p=2, dim=1, keepdim=True)
         capped = torch.clamp(norms, max=self.max_norm)
-
+        
         return dropped * (capped / (norms + 1e-6))
 
-
-    def forward(self,
-                user_idx: torch.LongTensor,
-                item_batch: dict
-    ) -> torch.Tensor:
-        """
-        user_idx:   [B] or [B*K]
-        item_batch: dict of batched tensors with leading dim matching user_idx
-        returns:    [B] or [B*K] scores
-        """
-        ue = self.encode_user(user_idx)       # [*, D]
-        ie = self.encode_item(item_batch)     # [*, D]
-
-        return (ue * ie).sum(dim=1)           # [*]
+    def forward(self, user_idx: torch.LongTensor, item_batch: dict) -> torch.Tensor:
+        ue = self.encode_user(user_idx)
+        ie = self.encode_item(item_batch)
+        return (ue * ie).sum(dim=1)

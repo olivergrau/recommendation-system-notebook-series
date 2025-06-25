@@ -2,9 +2,9 @@ from dataclasses import dataclass
 import json
 import os
 import random
-from codebase.two_tower.data import TwoTowerTripletDataset
-from codebase.two_tower.evaluation import evaluate_on_sampled_pool
-from codebase.two_tower.model import SafeTwoTowerModel
+from codebase.twotower.data import TwoTowerTripletDataset
+from codebase.twotower.evaluation import evaluate_on_sampled_pool
+from codebase.twotower.model import SafeTwoTowerModel
 import torch
 import numpy as np
 from collections import defaultdict
@@ -13,7 +13,7 @@ from tqdm import tqdm
 import gc
 from scipy.sparse import load_npz
 import pandas as pd
-from codebase.two_tower.batching import batch_item_metadata
+from codebase.twotower.batching import batch_item_metadata
 import joblib
 from torch.utils.data import DataLoader
 
@@ -204,7 +204,7 @@ class TwoTowerTrainer:
         self.overview_embeddings.share_memory_()
         print(f"✅ Loaded overview embeddings with shape {self.overview_embeddings.shape}.")
 
-        self.item_meta = joblib.load("artifacts/two_tower/item_metadata.pkl")
+        self.item_meta = joblib.load(os.path.join(self.cfg.artifact_dir, "item_metadata.pkl"))
         print(f"✅ Loaded item_meta with {len(self.item_meta)} items.")
 
         # Load sparse matrices
@@ -603,6 +603,7 @@ class TwoTowerTrainer:
 
             avg_loss = running_loss / len(self.loader)
             print(f"Epoch {epoch+1} — Avg BPR Loss: {avg_loss:.4f}")
+            print(f"📏 overview_weight = {model.overview_weight.item():.4f}")
 
             # --- evaluation ---
             if (epoch + 1) % self.cfg.eval_every == 0:

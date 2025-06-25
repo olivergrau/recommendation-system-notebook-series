@@ -7,8 +7,8 @@ import joblib
 from tqdm import tqdm
 from scipy.sparse import load_npz
 from dataclasses import dataclass
-from codebase.two_tower.model import SafeTwoTowerModel
-from codebase.two_tower.batching import batch_item_metadata
+from codebase.twotower.model import SafeTwoTowerModel
+from codebase.twotower.batching import batch_item_metadata
 
 @dataclass
 class FullEvalConfig:

@@ -1,7 +1,7 @@
 import torch
 import numpy as np
 from tqdm import tqdm
-from codebase.two_tower.batching import batch_item_metadata
+from codebase.twotower.batching import batch_item_metadata
 
 def hit_at_k(ranked_list, ground_truth, k):
     return int(ground_truth in ranked_list[:k])
