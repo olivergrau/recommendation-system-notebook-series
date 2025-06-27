@@ -43,6 +43,10 @@ class SafeTwoTowerModel(nn.Module):
         self.dropout = nn.Dropout(dropout)
         self.max_norm = max_embedding_norm
 
+        self.item_encoder = self.encode_item
+        self.user_encoder = self.encode_user
+        self.embedding_dim = embedding_dim
+        
         print(
             f"SafeTwoTowerModel initialized with {num_users} users, "
             f"{num_genres} genres, {num_tags} tags, "

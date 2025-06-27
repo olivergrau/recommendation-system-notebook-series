@@ -1,0 +1,31 @@
+version: "3.9"
+
+services:
+
+  retrieval:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.retrieval
+    ports:
+      - "8001:8000"
+    container_name: retrieval-service
+
+  # reranking:
+  #   build:
+  #     context: .
+  #     dockerfile: docker/Dockerfile.reranking
+  #   ports:
+  #     - "8002:8000"
+  #   container_name: reranking-service
+  #   depends_on:
+  #     - retrieval
+
+  # postprocessing:
+  #   build:
+  #     context: .
+  #     dockerfile: docker/Dockerfile.postprocessing
+  #   ports:
+  #     - "8003:8000"
+  #   container_name: postprocessing-service
+  #   depends_on:
+  #     - reranking
