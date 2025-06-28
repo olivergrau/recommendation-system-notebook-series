@@ -9,6 +9,12 @@ services:
     ports:
       - "8001:8000"
     container_name: retrieval-service
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
 
   reranking:
     build:
@@ -18,14 +24,28 @@ services:
       - "8002:8000"
     container_name: reranking-service
     depends_on:
-      - retrieval
+      retrieval:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
 
-  # postprocessing:
-  #   build:
-  #     context: .
-  #     dockerfile: docker/Dockerfile.postprocessing
-  #   ports:
-  #     - "8003:8000"
-  #   container_name: postprocessing-service
-  #   depends_on:
-  #     - reranking
+  recommending:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.recommending
+    ports:
+      - "8003:8000"
+    container_name: recommendation-service
+    depends_on:
+      reranking:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped

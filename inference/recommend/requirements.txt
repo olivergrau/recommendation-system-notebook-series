@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+torch
+faiss-cpu
+numpy
+pydantic
+tqdm
+pandas
+httpx
+requests

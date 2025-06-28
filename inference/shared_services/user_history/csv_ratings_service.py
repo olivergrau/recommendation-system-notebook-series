@@ -1,4 +1,4 @@
-from inference.reranking.user_history.service import UserHistoryService
+from inference.shared_services.user_history.service import UserHistoryService
 import pandas as pd
 from typing import List
 

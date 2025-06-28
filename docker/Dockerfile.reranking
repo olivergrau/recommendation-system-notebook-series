@@ -6,10 +6,11 @@ WORKDIR /app
 
 # Copy entire codebase (adjust as needed)
 COPY inference/ ./inference/
-COPY requirements.txt .
+COPY inference/reranking/requirements.txt .
 
 # Install dependencies
 RUN pip install --upgrade pip && pip install -r requirements.txt
+RUN apt-get update && apt-get install -y curl
 
 # Expose the API port
 EXPOSE 8000

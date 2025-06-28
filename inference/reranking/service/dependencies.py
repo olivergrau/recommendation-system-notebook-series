@@ -1,8 +1,8 @@
 import torch
 from inference.reranking.model_loader import load_sasrec_model
 from inference.reranking.reranker import SASRecReranker
-from inference.reranking.user_history.service import UserHistoryService
-from inference.reranking.user_history.csv_ratings_service import RatingsCSVHistoryService
+from inference.shared_services.user_history.service import UserHistoryService
+from inference.shared_services.user_history.csv_ratings_service import RatingsCSVHistoryService
 from fastapi import Depends
 
 _model = None

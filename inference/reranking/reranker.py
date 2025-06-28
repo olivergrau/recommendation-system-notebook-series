@@ -2,8 +2,8 @@ from typing import List, Tuple
 import torch
 
 from inference.reranking.inference_utils import prepare_user_item_sequence
-from inference.reranking.user_history.service import UserHistoryService
-from inference.models.sasrec.model import SASRec  # adjust as needed
+from inference.shared_services.user_history.service import UserHistoryService
+from inference.models.sasrec.model import SASRec
 
 
 class SASRecReranker:
