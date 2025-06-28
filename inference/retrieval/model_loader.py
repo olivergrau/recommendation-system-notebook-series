@@ -2,7 +2,7 @@ import os
 import json
 import pickle
 import torch
-from inference.codebase.twotower.model import SafeTwoTowerModel
+from inference.models.twotower.model import SafeTwoTowerModel
 
 def load_twotower_components(artifact_dir: str, device: str = "cpu"):
     print(f"📦 Loading Two-Tower components from {artifact_dir}...")

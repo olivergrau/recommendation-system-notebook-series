@@ -7,13 +7,13 @@ from inference.service.schema import (
     RetrieveBatchRequest,
     RetrieveBatchResponse
 )
-from inference.retrieval.faiss_retriever import RetrieverService
+
 from inference.service.dependencies import get_retriever_service
 
 router = APIRouter()
 
 @router.get("/single", response_model=RetrieveResponse)
-def retrieve(request: RetrieveRequest = Depends(), retriever: RetrieverService = Depends(get_retriever_service)):
+def retrieve(request: RetrieveRequest = Depends(), retriever=Depends(get_retriever_service)):
     try:
         items = retriever.retrieve(request.user_id, request.k)
         return RetrieveResponse(user_id=request.user_id, recommended_items=items)
@@ -22,7 +22,7 @@ def retrieve(request: RetrieveRequest = Depends(), retriever: RetrieverService =
 
 
 @router.get("/with_scores", response_model=RetrieveScoredResponse)
-def retrieve_with_scores(request: RetrieveRequest = Depends(), retriever: RetrieverService = Depends(get_retriever_service)):
+def retrieve_with_scores(request: RetrieveRequest = Depends(), retriever=Depends(get_retriever_service)):
     try:
         items = retriever.retrieve_with_scores(request.user_id, request.k)
         return RetrieveScoredResponse(user_id=request.user_id, recommended_items=items)
@@ -31,7 +31,7 @@ def retrieve_with_scores(request: RetrieveRequest = Depends(), retriever: Retrie
 
 
 @router.post("/batch", response_model=RetrieveBatchResponse)
-def retrieve_batch(request: RetrieveBatchRequest, retriever: RetrieverService = Depends(get_retriever_service)):
+def retrieve_batch(request: RetrieveBatchRequest, retriever=Depends(get_retriever_service)):
     results = {}
     for uid in request.user_ids:
         try:
