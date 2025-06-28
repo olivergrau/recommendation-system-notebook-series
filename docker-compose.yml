@@ -10,15 +10,15 @@ services:
       - "8001:8000"
     container_name: retrieval-service
 
-  # reranking:
-  #   build:
-  #     context: .
-  #     dockerfile: docker/Dockerfile.reranking
-  #   ports:
-  #     - "8002:8000"
-  #   container_name: reranking-service
-  #   depends_on:
-  #     - retrieval
+  reranking:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.reranking
+    ports:
+      - "8002:8000"
+    container_name: reranking-service
+    depends_on:
+      - retrieval
 
   # postprocessing:
   #   build:

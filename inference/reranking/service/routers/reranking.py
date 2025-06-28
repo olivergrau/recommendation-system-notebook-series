@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException
 
-from inference.service.schema import (
+from inference.reranking.service.schema import (
     RerankRequest,
     RerankResponse,
 )
-from inference.service.dependencies import get_reranker_service
+from inference.reranking.service.dependencies import get_reranker_service
 
 router = APIRouter()
 

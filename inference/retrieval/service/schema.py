@@ -25,14 +25,3 @@ class RetrieveBatchRequest(BaseModel):
 
 class RetrieveBatchResponse(BaseModel):
     results: Dict[str, List[str]]  # user_id → list of item IDs
-
-# === Reranking ===
-class RerankRequest(BaseModel):
-    user_id: int
-    candidate_item_ids: List[str]
-
-
-class RerankResponse(BaseModel):
-    user_id: int
-    reranked_items: List[Tuple[str, float]]  # item_id, score
-

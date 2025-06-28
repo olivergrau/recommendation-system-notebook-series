@@ -1,0 +1,18 @@
+# Base image
+FROM python:3.10-slim
+
+# Set working directory inside the container
+WORKDIR /app
+
+# Copy entire codebase (adjust as needed)
+COPY inference/ ./inference/
+COPY requirements.txt .
+
+# Install dependencies
+RUN pip install --upgrade pip && pip install -r requirements.txt
+
+# Expose the API port
+EXPOSE 8000
+
+# Run FastAPI app (change path if needed)
+CMD ["uvicorn", "inference.reranking.service.main:app", "--host", "0.0.0.0", "--port", "8000"]

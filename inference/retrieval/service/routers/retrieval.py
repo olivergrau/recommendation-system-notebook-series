@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 
-from inference.service.schema import (
+from inference.retrieval.service.schema import (
     RetrieveRequest,
     RetrieveResponse,
     RetrieveScoredResponse,
@@ -8,7 +8,7 @@ from inference.service.schema import (
     RetrieveBatchResponse
 )
 
-from inference.service.dependencies import get_retriever_service
+from inference.retrieval.service.dependencies import get_retriever_service
 
 router = APIRouter()
 
