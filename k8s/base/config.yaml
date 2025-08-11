@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: recsys-config
+  namespace: recsys-dev
+data:
+  LOG_LEVEL: "info"
+  TOPK_RETRIEVAL: "200"
+  RERANK_K: "50"

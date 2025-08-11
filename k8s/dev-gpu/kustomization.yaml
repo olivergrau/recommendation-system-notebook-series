@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../dev
+  # (optional) install NVIDIA device plugin DaemonSet cluster-wide
+  - https://raw.githubusercontent.com/NVIDIA/k8s-device-plugin/v0.17.3/deployments/static/nvidia-device-plugin.yml
+
+patchesStrategicMerge:
+  - patch-reranking-gpu.yaml

@@ -6,6 +6,7 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.retrieval
+    image: recsys/retrieval:dev
     ports:
       - "8001:8000"
     container_name: retrieval-service
@@ -20,6 +21,7 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.reranking
+    image: recsys/reranking:dev
     ports:
       - "8002:8000"
     container_name: reranking-service
@@ -37,6 +39,7 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.recommending
+    image: recsys/recommending:dev
     ports:
       - "8003:8000"
     container_name: recommendation-service

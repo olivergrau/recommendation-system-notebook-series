@@ -1,0 +1,13 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reranking
+  namespace: recsys-dev
+spec:
+  template:
+    spec:
+      containers:
+      - name: reranking
+        resources:
+          limits:
+            nvidia.com/gpu: "1"
