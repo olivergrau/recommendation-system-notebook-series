@@ -15,7 +15,7 @@ You now have three layers:
   * Optionally pins/rewrites image tags to `:dev`
   * Reuses everything from **base/**
 
-* **dev-gpu/** (you called it “gpu-dev” — name doesn’t matter, I used `dev-gpu`)
+* **dev-gpu/**
 
   * Stacks **on top of dev/**
   * Adds a **patch** that requests a GPU for `reranking`
